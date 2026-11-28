@@ -1,0 +1,62 @@
+# Production stack: database + website + HTTPS front door.
+# Run from the project folder:  docker compose -f deploy/docker-compose.prod.yml --env-file .env.production up -d --build
+name: lighting-store
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    environment:
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: store
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U store -d store"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No "ports": the database is reachable only by the other containers, never from the internet.
+
+  migrate:
+    build: { context: .., dockerfile: Dockerfile, target: tools }
+    image: lighting-store-tools:latest
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://store:${POSTGRES_PASSWORD}@db:5432/store
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: { context: .., dockerfile: Dockerfile, target: runner }
+    image: lighting-store:latest
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    env_file: ../.env.production
+    environment:
+      DATABASE_URL: postgres://store:${POSTGRES_PASSWORD}@db:5432/store
+      APP_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN in .env.production}
+      UPLOAD_DIR: /app/data/uploads
+      SECRETS_KEY_FILE: /app/data/secrets.key
+    volumes: ["../data:/app/data"] # product images, receipts and the secrets key: back this folder up
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

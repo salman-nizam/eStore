@@ -1,0 +1,14 @@
+# Caddy gets and renews the HTTPS certificate for SITE_DOMAIN by itself.
+# The domain's DNS "A" record must point at this server, and ports 80 and 443 must be open.
+{$SITE_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 6MB
+	}
+	reverse_proxy app:3000
+}
+
+# Send the www version to the main address (only if you also add a www DNS record).
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}

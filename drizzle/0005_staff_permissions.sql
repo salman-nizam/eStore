@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "permissions" text[] DEFAULT ARRAY[]::text[] NOT NULL;

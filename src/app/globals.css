@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #0b1f3a;
+  --color-amber: #f59e0b;
+  --color-line: #dde3ec;
+  --color-surface: #f4f6f9;
+  --color-muted: #4b5a73;
+  --color-danger: #b42318;
+  --color-success: #0f7b4f;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+body { background: var(--color-surface); color: var(--color-navy); }
+:focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+
+/* Header banner: each message glides from right to left, then the next one follows. Pauses on hover/focus. */
+.banner-marquee-text { animation: banner-rtl var(--banner-secs, 16s) linear 1 both; will-change: transform; }
+.banner-marquee:hover .banner-marquee-text, .banner-marquee:focus-within .banner-marquee-text { animation-play-state: paused; }
+@keyframes banner-rtl { from { transform: translateX(100vw); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .banner-marquee { text-align: center; }
+  .banner-marquee-text { animation: none; white-space: normal; }
+}

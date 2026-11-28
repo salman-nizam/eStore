@@ -1,0 +1,11 @@
+# Scheduled jobs. Install on the server with:  crontab -e   (paste these lines, then edit the paths and the secret)
+# Replace YOUR_CRON_SECRET with the CRON_SECRET from .env.production and https://shop.example.pk with your address.
+
+# Every 5 minutes: send queued emails/WhatsApp messages and retry failed ones
+*/5 * * * * curl -fsS -m 60 -X POST -H "Authorization: Bearer YOUR_CRON_SECRET" https://shop.example.pk/api/jobs/notifications >/dev/null
+
+# Every day at 03:10: remove expired sessions, old reset links, stale counters and abandoned guest carts
+10 3 * * * curl -fsS -m 120 -X POST -H "Authorization: Bearer YOUR_CRON_SECRET" https://shop.example.pk/api/jobs/maintenance >/dev/null
+
+# Every day at 02:30: database + files backup (kept 14 days). Add BACKUP_RCLONE_REMOTE=... to also copy it off the server.
+30 2 * * * cd /opt/lighting-store && ./deploy/backup.sh >> backups/backup.log 2>&1

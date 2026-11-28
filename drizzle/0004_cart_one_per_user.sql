@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "carts_one_per_user" ON "carts" USING btree ("user_id") WHERE "carts"."user_id" IS NOT NULL;
