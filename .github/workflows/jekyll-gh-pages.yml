@@ -1,0 +1,65 @@
+# Save as: .github/workflows/deploy.yml
+#
+# Flow: every push to main -> typecheck + tests -> copy source to the server -> run deploy/update.sh
+# update.sh already does: backup -> keep previous image -> build -> migrate + start -> health check -> auto-rollback.
+#
+# One-time setup on GitHub (Settings -> Secrets and variables -> Actions -> New repository secret):
+#   DEPLOY_HOST      server IP or hostname
+#   DEPLOY_USER      SSH user (a non-root user that can run docker)
+#   DEPLOY_SSH_KEY   private key (dedicated deploy key; add its public half to ~/.ssh/authorized_keys on the server)
+#   DEPLOY_KNOWN_HOSTS  output of:  ssh-keyscan -t ed25519 YOUR_SERVER_IP
+#   DEPLOY_PATH      e.g. /srv/estore   (folder on the server that holds .env.production and data/)
+#
+# The server keeps its own .env.production (never in git). rsync below does NOT touch it, or data/, or uploads.
+
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production   # lets you add a manual approval rule in Settings -> Environments
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Copy source to server
+        run: |
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/id_deploy" \
+            --exclude '.git' --exclude '.github' --exclude 'node_modules' --exclude '.next' \
+            --exclude 'Claude outputs' \
+            --exclude '.env*' --exclude 'data/' --exclude 'backups/' \
+            ./ "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/"
+
+      - name: Run update (backup, build, migrate, health check, auto-rollback)
+        run: |
+          ssh -i ~/.ssh/id_deploy "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd '${{ secrets.DEPLOY_PATH }}' && chmod +x deploy/*.sh && ./deploy/update.sh"
